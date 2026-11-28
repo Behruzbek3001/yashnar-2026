@@ -83,6 +83,16 @@ export const AdminMfysPage: React.FC = () => {
     onError: (err) => toastError(err instanceof Error ? err.message : 'Xatolik.'),
   });
 
+  const deleteMfyMutation = useMutation({
+    mutationFn: (id: number) => apiRequest(`/api/admin/mfys/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toastSuccess('MFY o‘chirildi.');
+      queryClient.invalidateQueries({ queryKey: ['admin-mfys'] });
+      queryClient.invalidateQueries({ queryKey: ['mfys'] });
+    },
+    onError: (err) => toastError(err instanceof Error ? err.message : 'Xatolik.'),
+  });
+
   const mergeMutation = useMutation({
     mutationFn: ({ sourceId, targetMfyId }: { sourceId: number; targetMfyId: number }) =>
       apiRequest(`/api/admin/mfys/${sourceId}/merge`, {
@@ -278,6 +288,16 @@ export const AdminMfysPage: React.FC = () => {
                             Birlashtirish
                           </Button>
                         )}
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          loading={deleteMfyMutation.isPending && deleteMfyMutation.variables === m.id}
+                          onClick={() => {
+                            if (window.confirm(`“${m.name}” MFYsini o‘chirasizmi?`)) deleteMfyMutation.mutate(m.id);
+                          }}
+                        >
+                          O‘chirish
+                        </Button>
                       </div>
                     </td>
                   </tr>

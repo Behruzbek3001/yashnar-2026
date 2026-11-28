@@ -448,6 +448,44 @@ adminRouter.patch('/admin/mfys/:id', async (req: AuthRequest, res) => {
   }
 });
 
+/** Delete an MFY. Blocked while citizens, reports or trips use it (merge it instead). */
+adminRouter.delete('/admin/mfys/:id', async (req: AuthRequest, res) => {
+  try {
+    const id = Number(req.params.id);
+    const [m] = await db.select().from(mfys).where(eq(mfys.id, id)).limit(1);
+    if (!m) return res.status(404).json({ error: 'MFY topilmadi.' });
+    const r = (await db.execute(sql`SELECT
+        (SELECT count(*)::int FROM users WHERE mfy_id = ${id}) AS users,
+        (SELECT count(*)::int FROM waste_reports WHERE mfy_id = ${id}) AS reports,
+        (SELECT count(*)::int FROM driver_trips WHERE mfy_id = ${id}) AS trips`)) as unknown as {
+      rows?: Array<{ users: number; reports: number; trips: number }>;
+    };
+    const c = (r.rows ?? (r as unknown as Array<{ users: number; reports: number; trips: number }>))[0];
+    if (c && (c.users > 0 || c.reports > 0 || c.trips > 0)) {
+      return res.status(409).json({
+        error: `“${m.name}” ishlatilmoqda (${c.users} fuqaro, ${c.reports} murojaat, ${c.trips} reys). O‘chirish o‘rniga boshqa MFYga birlashtiring.`,
+      });
+    }
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`UPDATE mfys SET merged_into_id = NULL WHERE merged_into_id = ${id}`);
+      await tx.delete(mfys).where(eq(mfys.id, id));
+      await recordAuditLogTx(tx, {
+        actorUserId: req.currentUser!.id,
+        actorRole: 'admin',
+        action: 'mfy_deleted',
+        targetType: 'mfy',
+        targetId: String(id),
+        metadata: { name: m.name },
+      });
+    });
+    emitAfterCommit({ keys: ['mfys', 'admin-mfys', 'driver-mfys'], includeAdmins: true });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'MFYni o‘chirishda xatolik.' });
+  }
+});
+
 adminRouter.post('/admin/mfys/:id/merge', async (req: AuthRequest, res) => {
   try {
     const sourceId = Number(req.params.id);
