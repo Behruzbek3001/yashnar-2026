@@ -360,16 +360,39 @@ export const WasteReportPage: React.FC = () => {
                   📍 <b>Joylashuvga ruxsat bering.</b> Brauzer “Joylashuvni ko‘rishga ruxsat berasizmi?” deb so‘raydi — <b>Ruxsat berish</b> ni bosing. Joylashuvsiz murojaat yuborib bo‘lmaydi.
                 </>
               )}
-              {geoStatus === 'denied' && (
+              {(geoStatus === 'denied' || geoStatus === 'off') && (
                 <>
-                  📍 <b>Joylashuvga ruxsat berilmagan.</b> Murojaat yuborish uchun joylashuv majburiy.
-                  <br />
-                  Manzil satridagi 🔒 belgisini bosing → <b>Joylashuv / Location</b> → <b>Ruxsat berish</b>, so‘ng sahifani yangilang.
-                </>
-              )}
-              {geoStatus === 'off' && (
-                <>
-                  📍 <b>Telefoningizda joylashuv (GPS) o‘chirilgan yoki aniqlanmadi.</b> Sozlamalardan joylashuvni yoqing va qayta urinib ko‘ring.
+                  📍 <b>Joylashuv yoqilmagan.</b> Murojaat yuborish uchun joylashuv majburiy. Brauzer ruxsat so‘ramayapti — demak u
+                  oldin bloklangan. Quyidagilarni bajaring:
+                  <ol className="list-decimal pl-[20px] mt-[6px] space-y-[4px]">
+                    {/iPhone|iPad|iPod/i.test(navigator.userAgent) ? (
+                      <>
+                        <li>
+                          <b>Sozlamalar → Maxfiylik → Joylashuv xizmatlari</b> yoqilganini tekshiring.
+                        </li>
+                        <li>
+                          Shu yerda <b>Safari veb-saytlar</b> (yoki Chrome) → <b>Ilovadan foydalanganda</b> ni tanlang.
+                        </li>
+                        <li>
+                          Safari’da manzil satridagi <b>aA</b> → <b>Veb-sayt sozlamalari</b> → <b>Joylashuv → Ruxsat berish</b>.
+                        </li>
+                      </>
+                    ) : (
+                      <>
+                        <li>
+                          Telefonning yuqori pardasini tushirib, <b>Joylashuv (GPS)</b> ni yoqing.
+                        </li>
+                        <li>
+                          Manzil satrining chap tomonidagi <b>⚙ / 🔒 belgisini</b> bosing → <b>Ruxsatlar</b> → <b>Joylashuv</b> →{' '}
+                          <b>Ruxsat berish</b>.
+                        </li>
+                        <li>
+                          Agar u yerda ham yo‘q bo‘lsa: telefon <b>Sozlamalar → Ilovalar → Chrome → Ruxsatlar → Joylashuv → Ruxsat berish</b>.
+                        </li>
+                      </>
+                    )}
+                    <li>So‘ng sahifani yangilang yoki pastdagi tugmani bosing.</li>
+                  </ol>
                 </>
               )}
               <div className="mt-[8px]">
