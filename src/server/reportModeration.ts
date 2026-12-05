@@ -43,29 +43,42 @@ Answer ONLY with JSON: {"isTrash": boolean, "isScreenPhoto": boolean, "confidenc
 
 /** Returns null when the AI is not configured or fails (then the admin decides manually). */
 export async function analyzeTrashPhoto(dataUrl: string): Promise<PhotoVerdict | null> {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return null;
   const m = /^data:(image\/[a-z]+);base64,(.+)$/i.exec(dataUrl);
   if (!m) return null;
-  const ai = new GoogleGenAI({ apiKey: key });
-  for (const model of ['gemini-3.1-flash-lite', 'gemini-4-hydrogen']) {
-    try {
-      const resp = await ai.models.generateContent({
-        model,
-        contents: [{ role: 'user', parts: [{ text: PROMPT }, { inlineData: { mimeType: m[1], data: m[2] } }] }],
-        config: { responseMimeType: 'application/json', temperature: 0 },
-      });
-      const parsed = JSON.parse(resp.text ?? '{}');
-      if (typeof parsed.isTrash !== 'boolean') continue;
-      return {
-        isTrash: parsed.isTrash,
-        isScreenPhoto: Boolean(parsed.isScreenPhoto),
-        confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0)),
-        reason: String(parsed.reason ?? '').slice(0, 300),
-        model,
-      };
-    } catch (err) {
-      console.warn(`Photo check with ${model} failed:`, String((err as Error).message).slice(0, 200));
+  // Vertex AI key first (works from regions where the Gemini Developer API is blocked), then the Gemini key.
+  const clients: Array<{ ai: GoogleGenAI; models: string[]; label: string }> = [];
+  const vertexKey = process.env.GOOGLE_VERTEX_API_KEY?.trim();
+  if (vertexKey) {
+    clients.push({
+      ai: new GoogleGenAI({ vertexai: true, apiKey: vertexKey }),
+      models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+      label: 'vertex',
+    });
+  }
+  const devKey = process.env.GEMINI_API_KEY?.trim();
+  if (devKey) {
+    clients.push({ ai: new GoogleGenAI({ apiKey: devKey }), models: ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'], label: 'gemini' });
+  }
+  for (const { ai, models, label } of clients) {
+    for (const model of models) {
+      try {
+        const resp = await ai.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts: [{ text: PROMPT }, { inlineData: { mimeType: m[1], data: m[2] } }] }],
+          config: { responseMimeType: 'application/json', temperature: 0 },
+        });
+        const parsed = JSON.parse(resp.text ?? '{}');
+        if (typeof parsed.isTrash !== 'boolean') continue;
+        return {
+          isTrash: parsed.isTrash,
+          isScreenPhoto: Boolean(parsed.isScreenPhoto),
+          confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0)),
+          reason: String(parsed.reason ?? '').slice(0, 300),
+          model: `${label}:${model}`,
+        };
+      } catch (err) {
+        console.warn(`Photo check with ${label}:${model} failed:`, String((err as Error).message).slice(0, 200));
+      }
     }
   }
   return null;
