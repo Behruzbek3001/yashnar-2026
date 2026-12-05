@@ -50,6 +50,9 @@ export const WasteReportPage: React.FC = () => {
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
   const [geoLoading, setGeoLoading] = useState(false);
+  // Location is mandatory: 'denied' = browser permission refused, 'off' = phone GPS off / unavailable.
+  const [geoStatus, setGeoStatus] = useState<'pending' | 'granted' | 'denied' | 'off'>('pending');
+  const cameraAfterGeoRef = useRef(false);
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -75,6 +78,12 @@ export const WasteReportPage: React.FC = () => {
 
   const startCamera = async (mode: 'environment' | 'user') => {
     setCameraError(null);
+    if (geoStatus !== 'granted') {
+      // Location first; the camera opens automatically once it is allowed.
+      cameraAfterGeoRef.current = true;
+      handleAddLocation();
+      return;
+    }
     stopCamera();
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError('Brauzeringiz kamerani qo‘llab-quvvatlamaydi. Boshqa brauzerda (Chrome/Safari) oching.');
@@ -129,7 +138,7 @@ export const WasteReportPage: React.FC = () => {
 
   const handleAddLocation = () => {
     if (!navigator.geolocation) {
-      setSubmitError('Qurilmangiz geolokatsiyani qo‘llab-quvvatlamaydi.');
+      setGeoStatus('off');
       return;
     }
     setGeoLoading(true);
@@ -139,15 +148,25 @@ export const WasteReportPage: React.FC = () => {
         setLongitude(pos.coords.longitude);
         setGpsAccuracy(pos.coords.accuracy);
         setGeoLoading(false);
-        toastSuccess(`GPS joylashuv aniqlandi (±${Math.round(pos.coords.accuracy)} m).`);
+        setGeoStatus('granted');
+        if (cameraAfterGeoRef.current) {
+          cameraAfterGeoRef.current = false;
+          void startCamera(facingMode);
+        }
       },
-      () => {
+      (err) => {
         setGeoLoading(false);
-        setSubmitError('Joylashuvni aniqlab bo‘lmadi. Brauzer ruxsatini tekshiring.');
+        setGeoStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'off');
       },
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
     );
   };
+
+  // Ask for location as soon as the page opens: the browser shows its own "Allow location?" prompt.
+  useEffect(() => {
+    handleAddLocation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -284,7 +303,7 @@ export const WasteReportPage: React.FC = () => {
               <div className="text-center px-[20px] text-slate-300">
                 <Camera className="w-[40px] h-[40px] mx-auto mb-[12px] opacity-80" />
                 <p className="text-[14px] leading-[22px]">
-                  Jonli kamerani yoqing yoki qurilmadan fotosurat yuklang
+                  Joylashuvga ruxsat bering, so‘ng kamerani yoqib chiqindini suratga oling
                 </p>
               </div>
             )}
@@ -325,6 +344,39 @@ export const WasteReportPage: React.FC = () => {
           {cameraError && (
             <div className="text-[12px] leading-[18px] text-[#92400E] bg-[#FEF3C7] p-[12px] rounded-[10px]">
               {cameraError}
+            </div>
+          )}
+
+          {geoStatus !== 'granted' && (
+            <div
+              className={`rounded-[12px] border p-[12px] text-[13px] leading-[20px] ${
+                geoStatus === 'pending'
+                  ? 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1E3A8A]'
+                  : 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
+              }`}
+            >
+              {geoStatus === 'pending' && (
+                <>
+                  📍 <b>Joylashuvga ruxsat bering.</b> Brauzer “Joylashuvni ko‘rishga ruxsat berasizmi?” deb so‘raydi — <b>Ruxsat berish</b> ni bosing. Joylashuvsiz murojaat yuborib bo‘lmaydi.
+                </>
+              )}
+              {geoStatus === 'denied' && (
+                <>
+                  📍 <b>Joylashuvga ruxsat berilmagan.</b> Murojaat yuborish uchun joylashuv majburiy.
+                  <br />
+                  Manzil satridagi 🔒 belgisini bosing → <b>Joylashuv / Location</b> → <b>Ruxsat berish</b>, so‘ng sahifani yangilang.
+                </>
+              )}
+              {geoStatus === 'off' && (
+                <>
+                  📍 <b>Telefoningizda joylashuv (GPS) o‘chirilgan yoki aniqlanmadi.</b> Sozlamalardan joylashuvni yoqing va qayta urinib ko‘ring.
+                </>
+              )}
+              <div className="mt-[8px]">
+                <Button type="button" size="sm" variant="secondary" loading={geoLoading} onClick={handleAddLocation}>
+                  Joylashuvni yoqish
+                </Button>
+              </div>
             </div>
           )}
 
