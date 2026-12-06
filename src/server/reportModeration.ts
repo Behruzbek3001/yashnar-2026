@@ -42,6 +42,8 @@ Answer ONLY with JSON: {"isTrash": boolean, "isScreenPhoto": boolean, "confidenc
 - confidence: how sure you are about both answers together.`;
 
 /** Returns null when the AI is not configured or fails (then the admin decides manually). */
+let lastWorking: { label: string; model: string } | null = null;
+
 export async function analyzeTrashPhoto(dataUrl: string): Promise<PhotoVerdict | null> {
   const m = /^data:(image\/[a-z]+);base64,(.+)$/i.exec(dataUrl);
   if (!m) return null;
@@ -49,18 +51,25 @@ export async function analyzeTrashPhoto(dataUrl: string): Promise<PhotoVerdict |
   const clients: Array<{ ai: GoogleGenAI; models: string[]; label: string }> = [];
   const vertexKey = process.env.GOOGLE_VERTEX_API_KEY?.trim();
   if (vertexKey) {
-    clients.push({
-      ai: new GoogleGenAI({ vertexai: true, apiKey: vertexKey }),
-      models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
-      label: 'vertex',
-    });
+    const vertexModels = ['gemini-3.1-flash-lite', 'gemini-3-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    // Models are not served in every region (Singapore lacks some); try the global endpoint, then us-central1.
+    for (const location of ['global', 'us-central1']) {
+      clients.push({
+        ai: new GoogleGenAI({ vertexai: true, apiKey: vertexKey, location }),
+        models: vertexModels,
+        label: `vertex-${location}`,
+      });
+    }
   }
   const devKey = process.env.GEMINI_API_KEY?.trim();
   if (devKey) {
     clients.push({ ai: new GoogleGenAI({ apiKey: devKey }), models: ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'], label: 'gemini' });
   }
+  // Try the combination that worked last time first.
+  if (lastWorking) clients.sort((a) => (a.label === lastWorking!.label ? -1 : 0));
   for (const { ai, models, label } of clients) {
-    for (const model of models) {
+    const ordered = lastWorking && lastWorking.label === label ? [lastWorking.model, ...models.filter((x) => x !== lastWorking!.model)] : models;
+    for (const model of ordered) {
       try {
         const resp = await ai.models.generateContent({
           model,
@@ -69,6 +78,7 @@ export async function analyzeTrashPhoto(dataUrl: string): Promise<PhotoVerdict |
         });
         const parsed = JSON.parse(resp.text ?? '{}');
         if (typeof parsed.isTrash !== 'boolean') continue;
+        lastWorking = { label, model };
         return {
           isTrash: parsed.isTrash,
           isScreenPhoto: Boolean(parsed.isScreenPhoto),
