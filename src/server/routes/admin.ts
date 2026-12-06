@@ -1610,6 +1610,33 @@ Javobni O'zbek (Lotin) tilida, aniq va quyidagi 5 bo'lim bilan qaytaring:
       };
       answerText = data.choices?.[0]?.message?.content ?? null;
       providerUsed = 'OpenAI';
+    } else if (process.env.GOOGLE_VERTEX_API_KEY && process.env.GOOGLE_VERTEX_API_KEY.trim()) {
+      // Vertex AI (works from the server's region, unlike the Gemini Developer API).
+      const vertexKey = process.env.GOOGLE_VERTEX_API_KEY.trim();
+      let lastAiErr: unknown = null;
+      outer: for (const location of ['global', 'us-central1']) {
+        const ai = new GoogleGenAI({ vertexai: true, apiKey: vertexKey, location });
+        for (const modelName of ['gemini-3.1-flash-lite', 'gemini-3-flash', 'gemini-2.5-flash']) {
+          try {
+            const response = await ai.models.generateContent({
+              model: modelName,
+              contents: userPrompt,
+              config: { systemInstruction: systemPrompt },
+            });
+            answerText = response.text ?? null;
+            if (answerText) {
+              providerUsed = `Gemini (${modelName}, Vertex AI)`;
+              break outer;
+            }
+          } catch (modelErr) {
+            lastAiErr = modelErr;
+            console.warn(`Vertex ${location}/${modelName} failed:`, String((modelErr as Error)?.message ?? modelErr).slice(0, 200));
+          }
+        }
+      }
+      if (!answerText && lastAiErr) {
+        throw lastAiErr;
+      }
     } else if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()) {
       const ai = new GoogleGenAI({
         apiKey: process.env.GEMINI_API_KEY.trim(),
